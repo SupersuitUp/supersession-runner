@@ -1,6 +1,6 @@
 # Changelog
 
-## Unreleased
+## 0.3.2 (2026-11-21)
 
 - A gate now runs on Windows. `shellGate` started `/bin/sh`, which node cannot start there, so every gated job
   came back as exit 127 and never ran. On Windows it finds Git for Windows' `sh.exe`: on PATH, beside a `git.exe`
