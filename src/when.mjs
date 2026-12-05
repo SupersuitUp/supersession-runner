@@ -65,7 +65,7 @@ const NTH = { first: 1, "1st": 1, second: 2, "2nd": 2, third: 3, "3rd": 3, fourt
 const FILLER = new Set(["on", "the", "of", "every", "each", "month", "monthly", "at", "in", "a"]);
 const MONTHLY_MARK = /^(\d{1,2}(st|nd|rd|th)?|last|by|first|second|third|fourth|fifth|1st|2nd|3rd|4th|5th)$/;
 const weekdayOf = dayOf;
-const MONTHLY_FORMS = '"on the 5th 09:00", "by the 5th 09:00", "last day of the month 09:00" or "second thursday 09:00"';
+const MONTHLY_FORMS = '"on the 5th 09:00", "by the 5th 09:00", "last day of the month 09:00", "second thursday 09:00" or "first weekday 09:00"';
 
 function parseMonthly(head, text, hh, mm) {
   const words = head.split(/[\s,]+/).filter(Boolean);
@@ -86,14 +86,18 @@ function parseMonthly(head, text, hh, mm) {
     return by ? { kind: "monthly", day: 1, by: day, hh, mm } : { kind: "monthly", day, hh, mm };
   }
   if (!by && w[0] === "last" && (w.length === 1 || (w.length === 2 && w[1] === "day"))) return { kind: "monthly", day: "last", hh, mm };
+  // The first weekday of the month, Monday to Friday (supersuit-dev#5724): a month-end or payroll job. No holidays are
+  // known here, so a weekday that is a holiday still runs; the operator's own gate can skip one.
+  if (!by && w.length === 2 && w[0] === "first" && (w[1] === "weekday" || w[1] === "workday")) return { kind: "monthly", firstWeekday: true, hh, mm };
   if (!by && w.length === 2 && NTH[w[0]] != null && weekdayOf(w[1]) != null) return { kind: "monthly", nth: NTH[w[0]], weekday: weekdayOf(w[1]), hh, mm };
-  throw new Error(`Every: ${text} is not a monthly rule; say the day ("on the 5th 09:00", "by the 5th 09:00", "last day of the month 09:00") or the weekday ("second thursday 09:00", "last friday 09:00"; first to fourth, or last)`);
+  throw new Error(`Every: ${text} is not a monthly rule; say the day ("on the 5th 09:00", "by the 5th 09:00", "last day of the month 09:00"), the weekday ("second thursday 09:00", "last friday 09:00"; first to fourth, or last), or "first weekday 09:00"`);
 }
 
 const daysIn = (y, m) => new Date(y, m + 1, 0).getDate();
 /** The day of month `m` (0-based) of year `y` a monthly rule runs on. */
 function monthDay(rule, y, m) {
   const dim = daysIn(y, m);
+  if (rule.firstWeekday) { const dow = new Date(y, m, 1).getDay(); return dow === 6 ? 3 : dow === 0 ? 2 : 1; }
   if (rule.nth == null) return rule.day === "last" ? dim : Math.min(rule.day, dim);
   if (rule.nth === -1) return dim - ((new Date(y, m, dim).getDay() - rule.weekday + 7) % 7);
   return 1 + ((rule.weekday - new Date(y, m, 1).getDay() + 7) % 7) + 7 * (rule.nth - 1);
@@ -163,6 +167,7 @@ export function describeEvery(rule) {
   }
   if (rule.kind === "monthly") {
     if (rule.by) return `by the ${nth(rule.by)} of every month: it runs on the 1st at ${hm(rule)}, and a run missed before the ${nth(rule.by)} happens as soon as it can`;
+    if (rule.firstWeekday) return `on the first weekday (Monday to Friday) of every month at ${hm(rule)}`;
     if (rule.nth != null) return `on the ${ORD[rule.nth]} ${NAMES[rule.weekday]} of every month at ${hm(rule)}`;
     if (rule.day === "last") return `on the last day of every month at ${hm(rule)}`;
     return `on the ${nth(rule.day)} of every month at ${hm(rule)}${rule.day > 28 ? ", or the month's last day when it is shorter" : ""}`;

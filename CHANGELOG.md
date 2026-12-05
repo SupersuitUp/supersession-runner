@@ -7,6 +7,8 @@
   told six hours later that it "never reported back". A lock left by a writer that died is removed after 10
   seconds, and a writer that waits past 5 seconds goes ahead unlocked, so a report is never lost
   (supersuit-dev#5668).
+- A monthly rule can name the month's first weekday, Monday to Friday: `first weekday 09:00` or
+  `first workday 09:00`. Holidays are not known, so a gate skips one (supersuit-dev#5724).
 
 ## 0.3.2 (2026-11-21)
 
