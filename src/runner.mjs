@@ -9,13 +9,16 @@
 //
 // A job is { id, kind, name, gate?, on?, at?, stamp?, ... } and the host's own fields. `jobs({ now })`
 // returns { due, all }: what should run now, and every job (for `only` and `done` to find).
-import { existsSync, mkdirSync, readFileSync, rmSync, writeFileSync } from "node:fs";
+import { closeSync, existsSync, mkdirSync, openSync, readFileSync, rmSync, statSync, writeFileSync } from "node:fs";
 import { delimiter, dirname, win32 } from "node:path";
 import { spawnSync } from "node:child_process";
 
 export const MAX_SESSIONS = 3;
 export const STALE_MS = 6 * 60 * 60 * 1000;
 export const REPORT_STATUSES = ["ok", "deferred", "failed"];
+/** How long a writer waits for the in-flight list's lock, and how old a lock is before its holder counts as dead. */
+export const LIST_LOCK_WAIT_MS = 5000;
+export const LIST_LOCK_STALE_MS = 10000;
 
 const readJson = (f) => { try { return JSON.parse(readFileSync(f, "utf8")); } catch { return null; } };
 
@@ -111,7 +114,33 @@ export function createRunner({
   // and `done` takes no lock, so a list read at the top of the tick is stale by its end: saving it
   // would bring back the slot of a session that reported in between, and six hours later that
   // finished run was told as "never reported back" (2026-11-14, triage-my-signals).
-  const update = (fn) => { const next = fn(load()); save(next); return next; };
+  // ONE WRITER AT A TIME (supersuit-dev#5668). Re-reading before each write does not help when two writers overlap: two
+  // sessions that reported 15 ms apart each loaded a list holding both slots, each dropped its own, and the last write put
+  // the other's slot back, so a run that reported ok was called stale six hours later. Every read-change-write of the list
+  // holds `<inflightFile>.lock`, made with O_EXCL. A lock older than LIST_LOCK_STALE_MS belonged to a writer that died
+  // mid-write and is removed. Past LIST_LOCK_WAIT_MS the write goes ahead unlocked, so a report is never lost to a stuck
+  // lock (that is the behavior before the lock). Nested calls run straight through.
+  const lockFile = `${inflightFile}.lock`;
+  let depth = 0;
+  const pause = (ms) => { try { Atomics.wait(new Int32Array(new SharedArrayBuffer(4)), 0, 0, ms); } catch { /* spin once */ } };
+  const locked = (fn) => {
+    if (depth > 0) { depth++; try { return fn(); } finally { depth--; } }
+    let mine = false;
+    const until = Date.now() + LIST_LOCK_WAIT_MS;
+    try { mkdirSync(dirname(lockFile), { recursive: true }); } catch { /* the open below says */ }
+    while (!mine) {
+      try { closeSync(openSync(lockFile, "wx")); mine = true; }
+      catch (e) {
+        if (e?.code !== "EEXIST") break;
+        try { if (Date.now() - statSync(lockFile).mtimeMs > LIST_LOCK_STALE_MS) { rmSync(lockFile, { force: true }); continue; } } catch { continue; }
+        if (Date.now() > until) break;
+        pause(5);
+      }
+    }
+    depth++;
+    try { return fn(); } finally { depth--; if (mine) { try { rmSync(lockFile, { force: true }); } catch { /* aged out by the next writer */ } } }
+  };
+  const update = (fn) => locked(() => { const next = fn(load()); save(next); return next; });
   const tell = (ev) => { try { const p = notify(ev); if (p && typeof p.catch === "function") p.catch(noop); } catch { /* the log still has it */ } };
 
   function startJob(job, now) {
@@ -159,7 +188,7 @@ export function createRunner({
     const got = lock.acquire({ pid });
     if (!got?.acquired) return { skipped: "locked", runs: [] };
     try {
-      let inflight = load();
+      let inflight = locked(load);
       for (const x of inflight.filter((e) => now - new Date(e.startedAt) >= staleMs)) {
         attempts.mark(x, now, "failed");
         log(`slug=${x.id} status=stale session=${x.session}`);
@@ -208,8 +237,10 @@ export function createRunner({
     if (!job) throw new Error(`no job named ${id}`);
     attempts.mark(job, now, status);
     onReport(job, status, now);
-    const inflight = load();
-    if (inflight.some((x) => x.id === id)) save(inflight.filter((x) => x.id !== id));
+    locked(() => {
+      const inflight = load();
+      if (inflight.some((x) => x.id === id)) save(inflight.filter((x) => x.id !== id));
+    });
     log(`slug=${id} status=${status}${why ? ` why=${String(why).replace(/\s+/g, " ")}` : ""}`);
     if (status === "failed") {
       tell({
@@ -221,5 +252,5 @@ export function createRunner({
     return { id, status };
   }
 
-  return { tick, done, inflight: () => load(), clear: () => existsSync(inflightFile) && rmSync(inflightFile, { force: true }) };
+  return { tick, done, inflight: () => locked(load), clear: () => existsSync(inflightFile) && rmSync(inflightFile, { force: true }) };
 }

@@ -1,5 +1,13 @@
 # Changelog
 
+## Unreleased
+
+- Two runs that report done at the same moment no longer bring back each other's slot. Every change to the
+  in-flight list now holds a lock file beside it (`<inflightFile>.lock`), so a run that reported ok is never
+  told six hours later that it "never reported back". A lock left by a writer that died is removed after 10
+  seconds, and a writer that waits past 5 seconds goes ahead unlocked, so a report is never lost
+  (supersuit-dev#5668).
+
 ## 0.3.2 (2026-11-21)
 
 - A gate now runs on Windows. `shellGate` started `/bin/sh`, which node cannot start there, so every gated job
