@@ -143,7 +143,9 @@ export function createRunner({
   const update = (fn) => locked(() => { const next = fn(load()); save(next); return next; });
   const tell = (ev) => { try { const p = notify(ev); if (p && typeof p.catch === "function") p.catch(noop); } catch { /* the log still has it */ } };
 
-  function startJob(job, now) {
+  // A gate needs no session slot: with every slot held, a gated job's check still runs, and only a
+  // check that finds work waits, unmarked so it stays due and is first in line (supersuit-dev#6764).
+  function startJob(job, now, { slotFree = true } = {}) {
     let extra = "";
     if (job.gate && gate) {
       let g;
@@ -162,6 +164,10 @@ export function createRunner({
         log(`slug=${job.id} status=gate-error ${g.timedOut ? `exit=timeout after=${secs}` : `exit=${g.code}`}${tail ? ` stderr="${tail}"` : ""}`);
         const why = [g.timedOut ? `gate timed out after ${secs}` : `gate exit ${g.code}`, tail].filter(Boolean).join(": ");
         return { id: job.id, slug: job.slug, status: "gate-error", why };
+      }
+      if (!slotFree) {
+        log(`slug=${job.id} status=waiting gate=work why=every session slot is in use`);
+        return { id: job.id, slug: job.slug, status: "waiting", why: "every session slot is in use" };
       }
       const line = String(g.out || "").trim().split("\n")[0];
       if (line) extra = `The gate reported: ${line}`;
@@ -212,12 +218,14 @@ export function createRunner({
         list = [j];
       } else list = set.due.filter((j) => !busy.has(j.id));
       if (!list.length) return { runs: [] };
-      if (inflight.length >= maxSessions) return { skipped: "every session slot is in use", runs: [], inflight };
+      const full = () => inflight.length >= maxSessions;
+      const gated = (j) => Boolean(j.gate && gate);
+      if (full() && !list.some(gated)) return { skipped: "every session slot is in use", runs: [], inflight };
 
       const runs = [];
       for (const j of list) {
-        if (inflight.length >= maxSessions) break;
-        const out = startJob(j, now);
+        if (full() && !gated(j)) continue;
+        const out = startJob(j, now, { slotFree: !full() });
         runs.push(out);
         if (out.status === "started") {
           const entry = { id: j.id, kind: j.kind, name: j.name, marker: j.marker ?? null, session: out.session, startedAt: now.toISOString() };
