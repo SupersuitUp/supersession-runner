@@ -40,3 +40,11 @@ test("a window: inside, outside, wrapping midnight, the end exclusive, none mean
   assert.equal(parseWindow("overnight"), null);
   assert.equal(parseWindow("05:00-05:00"), null);
 });
+
+test("a list of times is refused with what to do instead; any other refusal stays as it was", () => {
+  for (const several of ["weekdays 09:00,13:00,17:00", "daily 9:00, 13:00", "monday 09:00 and 13:00"]) {
+    assert.throws(() => parseEvery(several), /several times.*one schedule per time, each with the same --method/, several);
+  }
+  assert.throws(() => parseEvery("whenever"), (e) => /^Every: whenever is not an interval/.test(e.message) && !/one schedule per time/.test(e.message));
+  assert.equal(parseEvery("mon, thu 18:00").days.length, 2);
+});

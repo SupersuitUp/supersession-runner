@@ -2,6 +2,8 @@
 
 ## Unreleased
 
+- An `Every` that lists several times ("weekdays 09:00,13:00") is refused with what to do instead: one schedule per
+  time, each with the same method (supersuit-dev#7022).
 - A schedule file saved with Windows (CRLF) line endings is read like any other. Its header read as empty, so the
   schedule left `list`, could not be removed and never ran again. Setting a label keeps the file's own line endings.
 - `pause`, `resume` and `remove` on a schedule whose file cannot be read name the file and why, instead of "no

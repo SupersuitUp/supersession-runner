@@ -19,6 +19,14 @@ const dayOf = (w) => (Object.hasOwn(DAY_WORDS, w) ? DAY_WORDS[w] : null);
 const ALL = [0, 1, 2, 3, 4, 5, 6];
 
 /**
+ * A day list is accepted ("mon, thu 18:00"), so a time list ("weekdays 09:00,13:00") reads as the obvious extension.
+ * A rule holds one time, so its refusal says what to do instead.
+ */
+const SEVERAL_TIMES = /\d{1,2}:\d{2}\s*(?:[,;&]|and\s)\s*\d{1,2}:\d{2}/;
+const SEVERAL_TIMES_HINT = "A schedule holds one time. For several set times a day, add one schedule per time, each with the same " +
+  '--method and its own --name (for example --every "weekdays 09:00", then --every "weekdays 13:00").';
+
+/**
  * "3h", "45m", "2d", a clock rule ("daily 07:00", "weekdays 08:30", "mon, thu 18:00"), or a monthly rule:
  * a day of the month ("monthly 5 09:00", "on the 5th 09:00", "last day of the month 18:00"), a deadline
  * ("by the 5th 09:00": it runs on the 1st), or an nth weekday ("second thursday 09:00", "last friday 16:00").
@@ -26,6 +34,7 @@ const ALL = [0, 1, 2, 3, 4, 5, 6];
  */
 export function parseEvery(text) {
   const t = String(text ?? "").trim().toLowerCase();
+  if (SEVERAL_TIMES.test(t)) throw new Error(`Every: ${text} names several times. ${SEVERAL_TIMES_HINT}`);
   const iv = t.match(/^(\d+)\s*(m|min|mins|minutes?|h|hr|hrs|hours?|d|days?)$/);
   if (iv) {
     const n = Number(iv[1]), u = iv[2][0];
