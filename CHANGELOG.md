@@ -2,6 +2,10 @@
 
 ## Unreleased
 
+- A schedule file saved with Windows (CRLF) line endings is read like any other. Its header read as empty, so the
+  schedule left `list`, could not be removed and never ran again. Setting a label keeps the file's own line endings.
+- `pause`, `resume` and `remove` on a schedule whose file cannot be read name the file and why, instead of "no
+  schedule named" (supersuit-dev#7190).
 - Two runs that report done at the same moment no longer bring back each other's slot. Every change to the
   in-flight list now holds a lock file beside it (`<inflightFile>.lock`), so a run that reported ok is never
   told six hours later that it "never reported back". A lock left by a writer that died is removed after 10

@@ -21,7 +21,10 @@ const events = createEvents(flag("--events") || ".supersessions/events");
 const say = (obj, line) => console.log(json ? JSON.stringify(obj) : line);
 const when = (s) => (s.at ? `at ${s.at.toLocaleString()}` : s.on ? `on ${s.on}` : `every ${s.everyText}`);
 const find = (slug) => {
-  const s = readSchedules(dir).find((x) => x.slug === slug || x.id === slug);
+  const list = readSchedules(dir);
+  const s = list.find((x) => x.slug === slug || x.id === slug);
+  const bad = s ? null : list.problems.find((p) => p.slug === slug || `schedule:${p.slug}` === slug);
+  if (bad) throw new Error(`${bad.dir} cannot be read (${bad.why}); fix that line, or delete the file`);
   if (!s) throw new Error(`no schedule named ${slug} in ${dir}`);
   return s;
 };

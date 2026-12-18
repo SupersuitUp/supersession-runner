@@ -29,15 +29,16 @@ export function classifyMethod(method, args) {
 }
 
 /** One schedule from its file's text. Throws, naming what is wrong. */
-export function shapeSchedule(slug, file, text, { classify = classifyMethod } = {}) {
+export function shapeSchedule(slug, file, raw, { classify = classifyMethod } = {}) {
+  const text = String(raw).replace(/\r\n/g, "\n");
   const l = readLabels(text);
-  const name = (String(text).match(/^#\s+(.+)$/m) || [])[1]?.trim() || slug;
+  const name = (text.match(/^#\s+(.+)$/m) || [])[1]?.trim() || slug;
   const at = l.at ? parseAt(l.at) : null;
   const every = l.every ? parseEvery(l.every) : null;
   const on = l.on ? String(l.on).trim().toLowerCase() : null;
   if (on && !EVENT_NAME.test(on)) throw new Error(`On: ${l.on} is not an event name (lowercase words joined by hyphens)`);
   if (!at && !every && !on) throw new Error("it has no At, Every or On line, so nothing says when it runs");
-  const brief = (String(text).match(/^##\s+Briefing\s*\n([\s\S]*?)(?=^##\s|(?![\s\S]))/m) || [])[1]?.trim() || null;
+  const brief = (text.match(/^##\s+Briefing\s*\n([\s\S]*?)(?=^##\s|(?![\s\S]))/m) || [])[1]?.trim() || null;
   const method = l.method || brief;
   if (!method) throw new Error("it has no Method line or Briefing section, so nothing says what it does");
   return {
