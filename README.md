@@ -32,6 +32,7 @@ One Markdown file per job, in a folder a person can read and edit:
 **Every:** 3h | daily 07:00 | weekdays 08:30 | monday 09:00 | mon, thu 18:00
            | on the 5th 09:00 | by the 5th 09:00 | last day of the month 18:00 | second thursday 09:00
 **On:** pull-request-opened           once per event
+**Booked:** 2026-10-17T14:00:00.000Z   written with On: only events from then on start it
 **Gate:** <shell command>             exit 0 = work (its first line is handed over), 1 = nothing to do
 **Method:** /command or words         or a `## Briefing` section for more than one line
 **Window:** 08:00-22:00
@@ -61,7 +62,7 @@ const runner = createRunner({
   events,
   jobs: ({ now }) => {
     const all = readSchedules('schedules')
-    const due = all.filter((s) => isDue(s, { now, attempt: attempts.get(s.id), hasEvent: s.on ? events.pending(s.on).length > 0 : false }))
+    const due = all.filter((s) => isDue(s, { now, attempt: attempts.get(s.id), hasEvent: s.on ? events.pending(s.on, { since: s.booked }).length > 0 : false }))
     return { due, all }
   },
   attempts: { mark: (job, now, status) => attempts.set(job.id, { ...attempts.get(job.id), status, startedAt: status === 'started' ? now.toISOString() : attempts.get(job.id)?.startedAt }) },

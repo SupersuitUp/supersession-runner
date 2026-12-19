@@ -6,6 +6,7 @@
 //   **Every:** 3h | daily 07:00 | weekdays 08:30 | monday 09:00 | mon, thu 18:00
 //              | on the 5th 09:00 | by the 5th 09:00 | last day of the month 18:00 | second thursday 09:00
 //   **On:** <event name>                  once per event
+//   **Booked:** <time>                    written with On: only events from then on start it
 //   **Gate:** <shell command>             optional: exit 0 = work (its first line is handed over), 1 = nothing to do
 //   **Project:** <name>                   optional: a project the session opens on (what that means is the host's)
 //   **Method:** /command or words         or a `## Briefing` section for words that need more than a line
@@ -35,6 +36,8 @@ export function shapeSchedule(slug, file, raw, { classify = classifyMethod } = {
   const name = (text.match(/^#\s+(.+)$/m) || [])[1]?.trim() || slug;
   const at = l.at ? parseAt(l.at) : null;
   const every = l.every ? parseEvery(l.every) : null;
+  // A time that cannot be read is no time: the schedule then takes any waiting event, as one with no Booked line does.
+  const booked = l.booked && !Number.isNaN(Date.parse(l.booked)) ? new Date(l.booked) : null;
   const on = l.on ? String(l.on).trim().toLowerCase() : null;
   if (on && !EVENT_NAME.test(on)) throw new Error(`On: ${l.on} is not an event name (lowercase words joined by hyphens)`);
   if (!at && !every && !on) throw new Error("it has no At, Every or On line, so nothing says when it runs");
@@ -43,7 +46,7 @@ export function shapeSchedule(slug, file, raw, { classify = classifyMethod } = {
   if (!method) throw new Error("it has no Method line or Briefing section, so nothing says what it does");
   return {
     slug, id: `schedule:${slug}`, name, dir: file, source: "schedules",
-    at, every, everyText: l.every || null, on,
+    at, every, everyText: l.every || null, on, booked,
     gate: l.gate || null, project: l.project || null, stamp: l.stamp || null,
     method, ...classify(method, l.arguments || null),
     window: l.window ? parseWindow(l.window) : null,
@@ -102,7 +105,7 @@ export function removeSchedule(s) { rmSync(s.dir, { force: true }); return s.dir
 const slugify = (name) => String(name).toLowerCase().replace(/[^a-z0-9]+/g, "-").replace(/^-+|-+$/g, "").slice(0, 60) || "schedule";
 
 /** Write a new schedule file into `dir` and return its path. Validates by reading it back. */
-export function addSchedule(dir, { name, slug, at, every, on, method, briefing, arguments: argv, project, gate, window, stamp } = {}, { classify } = {}) {
+export function addSchedule(dir, { name, slug, at, every, on, method, briefing, arguments: argv, project, gate, window, stamp, booked = new Date() } = {}, { classify } = {}) {
   if (!dir) throw new Error("no schedules folder given");
   if (!name || !String(name).trim()) throw new Error("a schedule needs a name");
   if (!at && !every && !on) throw new Error("a schedule needs an At or Every (or an On event): when should it run?");
@@ -116,7 +119,7 @@ export function addSchedule(dir, { name, slug, at, every, on, method, briefing, 
   const file = join(dir, `${s}.md`);
   if (existsSync(file)) throw new Error(`a schedule named ${s} already exists (${file})`);
   const lines = [`# ${String(name).trim()}`, "",
-    ...(at ? [labelLine("At", at)] : []), ...(every ? [labelLine("Every", every)] : []), ...(on ? [labelLine("On", on)] : []),
+    ...(at ? [labelLine("At", at)] : []), ...(every ? [labelLine("Every", every)] : []), ...(on ? [labelLine("On", on), labelLine("Booked", new Date(booked).toISOString())] : []),
     ...(window ? [labelLine("Window", window)] : []), ...(gate ? [labelLine("Gate", gate)] : []),
     ...(project ? [labelLine("Project", project)] : []), ...(method ? [labelLine("Method", String(method).trim())] : []),
     ...(argv ? [labelLine("Arguments", argv)] : []), ...(stamp ? [labelLine("Stamp", stamp)] : []),

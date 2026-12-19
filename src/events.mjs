@@ -1,7 +1,8 @@
 // EVENTS: the trigger that makes a session runner general. Anything (a hook, a webhook, another
 // session) says "this happened" with a name and a payload; every job listening for that name gets
 // one session per event, and the event is consumed when that session starts. One nobody listens
-// for waits. Each event is one JSON file, so emitting needs no running process and no lock.
+// for waits. A job says when it was booked, and takes only events from then on: one that happened before anybody asked
+// was never meant for it (supersuit-dev#7363). Each event is one JSON file, so emitting needs no running process and no lock.
 import { existsSync, mkdirSync, readdirSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 
@@ -19,13 +20,17 @@ export function createEvents(dir) {
       writeFileSync(file, JSON.stringify({ name, at: now.toISOString(), data }) + "\n");
       return file;
     },
-    /** Waiting events under one name, oldest first: [{ file, name, at, data }]. */
-    pending(name) {
+    /**
+     * Waiting events under one name, oldest first: [{ file, name, at, data }]. With `since` (a Date), only those emitted
+     * at or after it. A `since` or an event time that cannot be read leaves the event in.
+     */
+    pending(name, { since = null } = {}) {
+      const from = since ? new Date(since).getTime() : NaN;
       const d = join(dir, String(name));
       if (!EVENT_NAME.test(String(name)) || !existsSync(d)) return [];
       return readdirSync(d).filter((f) => f.endsWith(".json")).sort().flatMap((f) => {
         try { return [{ file: join(d, f), ...JSON.parse(readFileSync(join(d, f), "utf8")) }]; } catch { return []; }
-      });
+      }).filter((ev) => !(new Date(ev.at).getTime() < from));
     },
     consume(ev) { rmSync(ev.file, { force: true }); },
   };

@@ -7,7 +7,7 @@
 //   r.tick({ now, only: id })  starts that one job now, whatever its time (still never twice)
 //   r.done({ id, status })     the session's report: ok | deferred | failed
 //
-// A job is { id, kind, name, gate?, on?, at?, stamp?, ... } and the host's own fields. `jobs({ now })`
+// A job is { id, kind, name, gate?, on?, booked?, at?, stamp?, ... } and the host's own fields. `jobs({ now })`
 // returns { due, all }: what should run now, and every job (for `only` and `done` to find).
 import { closeSync, existsSync, mkdirSync, openSync, readFileSync, rmSync, statSync, writeFileSync } from "node:fs";
 import { delimiter, dirname, win32 } from "node:path";
@@ -172,9 +172,9 @@ export function createRunner({
       const line = String(g.out || "").trim().split("\n")[0];
       if (line) extra = `The gate reported: ${line}`;
     }
-    // An event-triggered job takes the OLDEST waiting event, consumed only once the session has
-    // started, so a refused start leaves it for the next tick.
-    const ev = job.on && events ? events.pending(job.on)[0] || null : null;
+    // An event-triggered job takes the OLDEST event waiting since it was booked (any waiting one, when it does not say),
+    // consumed only once the session has started, so a refused start leaves it for the next tick.
+    const ev = job.on && events ? events.pending(job.on, { since: job.booked })[0] || null : null;
     if (ev) extra = [extra, `The event: ${ev.name} at ${ev.at}, with ${JSON.stringify(ev.data ?? {})}`].filter(Boolean).join("\n\n");
     const { name, message: prompt } = message(job, { extra });
     let res;

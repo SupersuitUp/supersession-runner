@@ -2,6 +2,9 @@
 
 ## Unreleased
 
+- An event emitted before a schedule was booked no longer starts it. `addSchedule` writes a `**Booked:**` line for an
+  `On` schedule, `events.pending(name, { since })` leaves out earlier events, and the runner passes the job's `booked`.
+  A file or job with no booking time takes any waiting event, as before (supersuit-dev#7363).
 - An `Every` that lists several times ("weekdays 09:00,13:00") is refused with what to do instead: one schedule per
   time, each with the same method (supersuit-dev#7022).
 - A schedule file saved with Windows (CRLF) line endings is read like any other. Its header read as empty, so the

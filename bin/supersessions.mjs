@@ -35,7 +35,7 @@ try {
     say({ schedules: list, problems: list.problems }, list.length ? list.map((s) => `${s.status.padEnd(6)}  ${s.slug}  ${when(s)}`).join("\n") : "no schedules.");
     for (const p of list.problems) console.error(`  unreadable: ${p.dir}: ${p.why}`);
   } else if (cmd === "due") {
-    const due = readSchedules(dir).filter((s) => isDue(s, { hasEvent: s.on ? events.pending(s.on).length > 0 : false }));
+    const due = readSchedules(dir).filter((s) => isDue(s, { hasEvent: s.on ? events.pending(s.on, { since: s.booked }).length > 0 : false }));
     say({ due: due.map((s) => s.id) }, due.length ? due.map((s) => `${s.slug}  ${when(s)}`).join("\n") : "nothing due.");
     if (!due.length) process.exitCode = 1;
   } else if (cmd === "add") {
